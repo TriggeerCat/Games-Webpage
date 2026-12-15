@@ -74,7 +74,7 @@ workspace "Games Webpage" "Платформа онлайн-ігор у кімн�
         deploymentEnvironment "Development" {
             deploymentNode "Ноутбук розробника" "" "Windows / macOS / Linux" {
                 deploymentNode "Docker Engine" "" "Docker Compose, проєкт games-webpage" {
-                    deploymentNode "frontend" "frontend-net; опубліковано 8080" "nginxinc/nginx-unprivileged:1.27-alpine" {
+                    deploymentNode "frontend" "frontend-net; опубліковано 8080" "nginxinc/nginx-unprivileged:1.30-alpine" {
                         containerInstance web
                     }
                     deploymentNode "backend" "frontend-net + backend-net; expose 12250" "node:22-alpine, user node" {

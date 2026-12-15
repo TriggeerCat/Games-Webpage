@@ -28,9 +28,9 @@
 ## Decision
 
 1. **Backend:** `node:22-alpine` на всіх етапах multi-stage build (deps → build → prod-deps → runtime). Процес запускається від користувача `node`. Код у runtime-образі належить root і доступний лише на читання.
-2. **Frontend:** `node:22-alpine` для збирання Vite, `nginxinc/nginx-unprivileged:1.27-alpine` для runtime (uid 101, порт 8080).
+2. **Frontend:** `node:22-alpine` для збирання Vite, `nginxinc/nginx-unprivileged:1.30-alpine` для runtime (uid 101, порт 8080).
 3. **Database:** офіційний `mongo:7.0` (Ubuntu) — альтернатив для MongoDB з офіційною підтримкою немає.
-4. Версії зафіксовані тегами (`22-alpine`, `1.27-alpine`, `7.0`). Перед виходом у production теги замінити на digest (`@sha256:...`) і оновлювати через Dependabot.
+4. Версії зафіксовані тегами (`22-alpine`, `1.30-alpine`, `7.0`). Перед виходом у production теги замінити на digest (`@sha256:...`) і оновлювати через Dependabot.
 
 Distroless не обрано *зараз*: на етапі налагодження команді потрібен shell у контейнері. Перехід на distroless для backend — окремий крок після налаштування централізованих логів і метрик (NFR-06), коли `docker exec` стане рідко потрібним.
 

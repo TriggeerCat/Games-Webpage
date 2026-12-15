@@ -18,7 +18,11 @@ COPY . .
 RUN npm run build:docker
 
 # ---------- Stage 3: runtime — лише nginx і зібрані файли ----------
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.30-alpine AS runtime
+
+# Виправлення безпеки ОС, випущені після публікації базового образу
+USER root
+RUN apk upgrade --no-cache
 
 # Шаблон обробляється envsubst під час старту контейнера
 # (підставляється ${BACKEND_UPSTREAM}) -> /etc/nginx/conf.d/default.conf
