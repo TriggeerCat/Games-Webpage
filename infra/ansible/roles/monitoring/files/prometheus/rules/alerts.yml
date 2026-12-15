@@ -71,7 +71,9 @@ groups:
           description: "Завантаження CPU {{ $labels.instance }}: {{ $value | printf \"%.0f\" }} %."
 
       - alert: HostLowDiskSpace
-        expr: 100 * node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"} < 15
+        expr: |
+          100 * node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"} < 15
         for: 5m
         labels:
           severity: warning

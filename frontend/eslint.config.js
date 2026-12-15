@@ -9,11 +9,13 @@ import importSortPlugin from "eslint-plugin-simple-import-sort";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const codeFiles = ["**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"];
+
 export default defineConfig([
-    js.configs.recommended,
+    { files: codeFiles, extends: [js.configs.recommended] },
 
     {
-        files: ["**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"],
+        files: codeFiles,
         plugins: {
             "@typescript-eslint": tsPlugin,
             prettier: prettierPlugin,
@@ -34,8 +36,13 @@ export default defineConfig([
         }
     },
 
-    tseslint.configs.recommended,
-    pluginReact.configs.flat.recommended,
+    {
+        files: codeFiles,
+        extends: [
+            tseslint.configs.recommended,
+            pluginReact.configs.flat.recommended
+        ]
+    },
 
     {
         files: ["**/*.css"],

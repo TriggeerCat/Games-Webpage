@@ -32,15 +32,11 @@
     state: present
   register: docker_repo
 
-- name: Refresh apt cache after adding the repository
-  ansible.builtin.apt:
-    update_cache: true
-  when: docker_repo is changed
-
 - name: Install Docker Engine and Compose plugin
   ansible.builtin.apt:
     name: "{{ docker_packages }}"
     state: present
+    update_cache: "{{ docker_repo is changed }}"
 
 - name: Configure Docker daemon
   ansible.builtin.template:
@@ -65,7 +61,7 @@
   loop: "{{ docker_users }}"
   register: docker_group_membership
 
-- name: Reset SSH connection so group membership applies
+- name: Reset SSH connection so group membership applies # noqa: no-handler (потрібно одразу, до наступних ролей)
   ansible.builtin.meta: reset_connection
   when: docker_group_membership is changed
 
