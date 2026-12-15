@@ -20,9 +20,14 @@ RUN npm run build:docker
 # ---------- Stage 3: runtime — лише nginx і зібрані файли ----------
 FROM nginxinc/nginx-unprivileged:1.30-alpine AS runtime
 
-# Виправлення безпеки ОС, випущені після публікації базового образу
+# Виправлення безпеки, випущені після публікації базового образу: пакети ОС і nginx
+# з підписаного репозиторію nginx.org. Невикористані модулі nginx видаляються.
 USER root
-RUN apk upgrade --no-cache
+RUN apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+    && apk add --no-cache \
+        --repository "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+        "nginx=~1.30" \
+    && apk upgrade --no-cache
 
 # Шаблон обробляється envsubst під час старту контейнера
 # (підставляється ${BACKEND_UPSTREAM}) -> /etc/nginx/conf.d/default.conf
