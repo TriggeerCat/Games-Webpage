@@ -131,9 +131,9 @@ const start = async () => {
     try {
         await connectToDB();
         httpServer.listen(envData.SERVER_PORT, () => {
-            console.log(
-                `Server listening on port ${envData.SERVER_PORT} (${envData.NODE_ENV})`
-            );
+            const address = httpServer.address();
+            const port = typeof address === "object" ? address?.port : address;
+            console.log(`Server listening on port ${port}`);
         });
     } catch (e) {
         console.log(e);
