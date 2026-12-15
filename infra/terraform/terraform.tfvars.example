@@ -1,0 +1,10 @@
+# Скопіюйте в terraform.tfvars і змініть за потреби (terraform.tfvars не комітиться)
+libvirt_uri         = "qemu:///system"
+environment         = "staging"
+network_cidr        = "10.10.10.0/24"
+vm_ip               = "10.10.10.10"
+vm_vcpu             = 2
+vm_memory_mb        = 2048
+vm_disk_size_gb     = 20
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+allowed_tcp_ports   = [80, 443]

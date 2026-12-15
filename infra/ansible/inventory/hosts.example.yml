@@ -1,0 +1,13 @@
+# Приклад. Реальний inventory/hosts.yml генерує Terraform (local_file.ansible_inventory).
+all:
+  children:
+    app_servers:
+      hosts:
+        games-staging-app-01:
+          ansible_host: 10.10.10.10
+          ansible_user: deploy
+          ansible_port: 22
+      vars:
+        app_environment: staging
+        security_ssh_port: 22
+        security_allowed_tcp_ports: [80, 443]

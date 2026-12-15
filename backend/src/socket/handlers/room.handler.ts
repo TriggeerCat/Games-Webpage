@@ -1,6 +1,7 @@
-﻿import { Server, Socket } from "socket.io";
+import { Server, Socket } from "socket.io";
 
 import { GamesEnum } from "../../enums/games.enum";
+import envData from "../../env/env";
 import { roomService } from "../../models/room/room.service";
 import { onSafe } from "../on-save.wrapper";
 
@@ -18,7 +19,10 @@ class RoomHandler {
         }
 
         // If host disconnects from this particular room then not delete the host and not delete the room
-        if (roomCode === "ELI4W0") {
+        if (
+            envData.PERSISTENT_ROOM_CODE &&
+            roomCode === envData.PERSISTENT_ROOM_CODE
+        ) {
             io.to(roomCode).emit("update-room", room, "room is special");
             return;
         }

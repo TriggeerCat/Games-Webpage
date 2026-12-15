@@ -1,0 +1,76 @@
+---
+title: Logical View — модель предметної області (діаграма класів UML)
+---
+classDiagram
+    direction LR
+
+    class Player {
+        <<entity>>
+        +ObjectId _id
+        +string nickname
+        +Date createdAt
+        +Date updatedAt
+    }
+    class Room {
+        <<entity>>
+        +string code
+        +number maxPlayers
+        +boolean isGameStillOn
+        +GameId game
+    }
+    class GameId {
+        <<enumeration>>
+        TIC_TAC_TOE
+        VERY_LOUD_LIBRARIANS
+    }
+    class TTTBoardState {
+        <<entity>>
+        -Sign[9] board
+        -Sign currentTurn
+        +placeSign(position: number, symbol: Sign) void
+        +checkWinner() void
+        +getState() TTTState
+    }
+    class Sign {
+        <<enumeration>>
+        X
+        O
+    }
+    class VllBoardState {
+        <<entity>>
+        -string[][] lettersDeck
+        -string[] categoriesDeck
+        -number[2] scores
+        -string[] currentLetter
+        -string[5] currentCategory
+        -Team currentTurn
+        -number currentRound
+        +drawCard(drawCategory: boolean) void
+        +scorePoints(points: number) void
+        +startRound() void
+        +endRound() void
+        +getState() VllState
+    }
+    class Team {
+        <<enumeration>>
+        TEAM_G
+        TEAM_W
+    }
+    class CategoriesDeck {
+        <<constant>>
+        +string[] cards
+    }
+    class LettersDeck {
+        <<constant>>
+        +string[][] cards
+    }
+
+    Room "0..*" --> "1" Player : host
+    Room "0..*" o-- "1..8" Player : players
+    Room --> "0..1" GameId : game
+    Room "1" *-- "0..1" TTTBoardState : сесія гри
+    Room "1" *-- "0..1" VllBoardState : сесія гри
+    TTTBoardState ..> Sign
+    VllBoardState ..> Team
+    VllBoardState ..> CategoriesDeck : копіює
+    VllBoardState ..> LettersDeck : копіює

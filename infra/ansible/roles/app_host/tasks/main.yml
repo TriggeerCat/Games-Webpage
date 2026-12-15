@@ -1,0 +1,27 @@
+---
+- name: Create application directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ app_host_directories }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Place a README describing the layout
+  ansible.builtin.template:
+    src: README.txt.j2
+    dest: "{{ app_root }}/README.txt"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0640"
+
+- name: Authorize CI/CD deploy key
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    key: "{{ app_host_ci_ssh_public_key }}"
+    comment: github-actions-deploy
+    state: present
+  when: app_host_ci_ssh_public_key | length > 0

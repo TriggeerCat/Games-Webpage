@@ -1,0 +1,25 @@
+# Залежності та артефакти збирання — створюються всередині образу
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Секрети та локальна конфігурація
+.env
+.env.*
+
+# VCS, IDE, логи
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+*.log
+npm-debug.log*
+
+# Файли, не потрібні для збирання
+Dockerfile
+.dockerignore
+.prettierrc
+eslint.config.js
+README.md

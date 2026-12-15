@@ -1,0 +1,114 @@
+# =====================================================================
+# CD: розгортання на staging (ЛР 5)
+#  - викликається з ci.yml після зеленого CI на main (Continuous Deployment у staging);
+#  - або вручну (Actions -> Deploy -> Run workflow) для відкату на будь-який попередній тег.
+# Runner — self-hosted на гіпервізорі: лише він має мережевий доступ до ВМ (ADR-0009).
+# =====================================================================
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: Тег образів у GHCR (короткий SHA або SemVer)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Тег образів у GHCR для деплою або відкату (наприклад a1b2c3d або 1.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read # docker pull приватних образів з GHCR через GITHUB_TOKEN
+
+# Не більше одного деплою одночасно; наступний чекає, а не скасовує поточний
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to staging
+    runs-on: [self-hosted, linux, games-staging]
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      STAGING_HOST: ${{ vars.STAGING_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate inputs
+        run: |
+          [[ "$IMAGE_TAG" =~ ^([0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] \
+            || { echo "::error::Invalid image tag: $IMAGE_TAG"; exit 1; }
+          [[ -n "$STAGING_HOST" ]] || { echo "::error::vars.STAGING_HOST is not set"; exit 1; }
+
+      # Секрети з GitHub Environment "staging" записуються у тимчасові файли (0600)
+      # і видаляються наприкінці job за будь-якого результату.
+      - name: Prepare credentials
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s' "$ANSIBLE_VAULT_PASSWORD" > "$RUNNER_TEMP/vault_pass"
+          cat > "$RUNNER_TEMP/inventory.yml" <<YAML
+          all:
+            children:
+              app_servers:
+                hosts:
+                  games-staging-app-01:
+                    ansible_host: ${STAGING_HOST}
+                    ansible_user: deploy
+          YAML
+
+      - name: Install Ansible collections
+        working-directory: infra/ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Deploy with Ansible
+        working-directory: infra/ansible
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ runner.temp }}/deploy_key
+          ANSIBLE_VAULT_PASSWORD_FILE: ${{ runner.temp }}/vault_pass
+          ANSIBLE_FORCE_COLOR: "1"
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ansible-playbook playbooks/deploy.yml \
+            -i "$RUNNER_TEMP/inventory.yml" \
+            -e app_deploy_image_tag="$IMAGE_TAG" \
+            -e app_deploy_registry_user="${{ github.actor }}"
+
+      # Незалежна від Ansible перевірка ззовні ВМ: сервіс відповідає 200 і це саме нова версія
+      - name: Post-deploy smoke test
+        run: |
+          for i in $(seq 1 20); do
+            version=$(curl -fsS --max-time 5 "http://$STAGING_HOST/api/healthz" | jq -r .version || true)
+            if [ "$version" = "$IMAGE_TAG" ]; then break; fi
+            echo "waiting for $IMAGE_TAG (got '${version}')"; sleep 3
+          done
+          [ "$version" = "$IMAGE_TAG" ] || { echo "::error::Release $IMAGE_TAG is not serving"; exit 1; }
+          curl -fsS -o /dev/null -w "GET / -> %{http_code}\n" "http://$STAGING_HOST/"
+          curl -fsS -o /dev/null -w "GET /api/readyz -> %{http_code}\n" "http://$STAGING_HOST/api/readyz"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://$STAGING_HOST/api/metrics")
+          [ "$code" = "404" ] || { echo "::error::/api/metrics is exposed ($code)"; exit 1; }
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy to staging: \`${IMAGE_TAG}\` — ${{ job.status }}"
+            echo "- URL: http://${STAGING_HOST}/"
+            echo "- Rollback: Actions → Deploy → Run workflow → попередній тег"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/vault_pass" "$RUNNER_TEMP/inventory.yml"

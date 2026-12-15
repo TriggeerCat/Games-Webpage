@@ -1,0 +1,59 @@
+# Шаблон для nginx-unprivileged: ${BACKEND_UPSTREAM} підставляється під час старту.
+# nginx — єдина точка входу: віддає SPA і проксує API та WebSocket до backend.
+server {
+    listen       8080;
+    server_name  _;
+    server_tokens off;
+
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    # Health-check для Docker
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Метрики backend — лише для Prometheus у внутрішній мережі
+    location = /api/metrics {
+        return 404;
+    }
+
+    # REST API: /api/player/me -> http://backend:12250/player/me
+    location /api/ {
+        proxy_pass         http://${BACKEND_UPSTREAM}/;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+
+    # Socket.IO: long-polling + upgrade до WebSocket
+    location /socket.io/ {
+        proxy_pass         http://${BACKEND_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade           $http_upgrade;
+        proxy_set_header   Connection        "upgrade";
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_read_timeout 1h;
+    }
+
+    # Файли з хешем в імені — кешуються назавжди
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA fallback: клієнтська маршрутизація (TanStack Router)
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+}

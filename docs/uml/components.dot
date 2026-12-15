@@ -1,0 +1,39 @@
+// UML Component Diagram — Games Webpage (згенеровано _components.py; рендер: neato -n2)
+digraph Components {
+  graph [splines=line, pad=0.3, outputorder=edgesfirst];
+  node [fontname="DejaVu Sans", fontsize=11];
+  edge [fontname="DejaVu Sans", fontsize=9, arrowhead=none];
+  sys [shape=box, style=dashed, label="«system» Games Webpage — staging", labelloc=t, labeljust=l, width=14.2, height=6.4, fixedsize=true, pos="504,248!"];
+  spa [shape=component, label="«component»\nSPA\n(React, Vite)", style=filled, fillcolor="#f5f5f5", pos="94,374!"];
+  nginx [shape=component, label="«component»\nWeb Server\n(nginx)", style=filled, fillcolor="#f5f5f5", pos="331,374!"];
+  api [shape=component, label="«component»\nAPI & Realtime Server\n(Express, Socket.IO)", style=filled, fillcolor="#f5f5f5", pos="619,374!"];
+  mongo [shape=component, label="«component»\nDatabase\n(MongoDB)", style=filled, fillcolor="#f5f5f5", pos="907,374!"];
+  prom [shape=component, label="«component»\nPrometheus\n(+ exporters)", style=filled, fillcolor="#f5f5f5", pos="619,115!"];
+  graf [shape=component, label="«component»\nGrafana", style=filled, fillcolor="#f5f5f5", pos="331,115!"];
+  am [shape=component, label="«component»\nAlertmanager", style=filled, fillcolor="#f5f5f5", pos="907,115!"];
+  loki [shape=component, label="«component»\nLoki + Alloy", style=filled, fillcolor="#f5f5f5", pos="94,115!"];
+  i_http [shape=circle, label="", xlabel="HTTP :80", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="216,374!"];
+  nginx -> i_http;
+  spa -> i_http [style=dashed, arrowhead=vee, label="«use»"];
+  i_rest [shape=circle, label="", xlabel="IRest /api", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="475,414!"];
+  api -> i_rest;
+  nginx -> i_rest [style=dashed, arrowhead=vee, label="«use»"];
+  i_rt [shape=circle, label="", xlabel="IRealtime /socket.io", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="475,335!"];
+  api -> i_rt;
+  nginx -> i_rt [style=dashed, arrowhead=vee, label="«use»"];
+  i_mongo [shape=circle, label="", xlabel="IMongo :27017", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="763,374!"];
+  mongo -> i_mongo;
+  api -> i_mongo [style=dashed, arrowhead=vee, label="«use»"];
+  i_met [shape=circle, label="", xlabel="IMetrics /metrics", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="619,245!"];
+  api -> i_met;
+  prom -> i_met [style=dashed, arrowhead=vee, label="«use»"];
+  i_promql [shape=circle, label="", xlabel="IPromQL", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="475,115!"];
+  prom -> i_promql;
+  graf -> i_promql [style=dashed, arrowhead=vee, label="«use»"];
+  i_alert [shape=circle, label="", xlabel="IAlerts", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="763,115!"];
+  am -> i_alert;
+  prom -> i_alert [style=dashed, arrowhead=vee, label="«use»"];
+  i_logql [shape=circle, label="", xlabel="ILogQL", width=0.2, height=0.2, fixedsize=true, style=filled, fillcolor=white, pos="216,115!"];
+  loki -> i_logql;
+  graf -> i_logql [style=dashed, arrowhead=vee, label="«use»"];
+}

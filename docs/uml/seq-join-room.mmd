@@ -1,0 +1,45 @@
+---
+title: Process View — UC-04 «Приєднатися до кімнати за кодом» (діаграма послідовності UML)
+---
+sequenceDiagram
+    autonumber
+    actor P as :Гравець
+    participant SPA as :SPA (RoomProvider)
+    participant API as :RoomController (REST)
+    participant RH as :RoomHandler (Socket.IO)
+    participant RS as :RoomService
+    participant DB as :MongoDB
+    participant O as :Інші гравці кімнати
+
+    P->>SPA: ввести код кімнати
+    SPA->>API: GET /api/room/{code}
+    API->>RS: findOneByCode(code)
+    RS->>DB: findOne({code})
+    alt кімнати не існує
+        RS-->>API: ApiError 404
+        API-->>SPA: 404 Room not found
+        SPA-->>P: повідомлення про помилку
+    else кімната існує
+        RS-->>API: room
+        API-->>SPA: 200 room
+        SPA->>RH: emit("join-room", code) [WSS, playerId з handshake.auth]
+        RH->>RS: findOneByCode(code)
+        RH->>RH: socket.join(code)
+        RH->>RS: addPlayer(code, playerId)
+        RS->>DB: findOne({code})
+        alt players.length ≥ maxPlayers
+            RS-->>RH: ApiError «Too many players»
+            RH->>RH: onSafe: console.error (клієнт не отримує помилку — дефект D-05)
+        else місце є
+            RS->>DB: findOneAndUpdate($addToSet playersId).populate()
+            DB-->>RS: room
+            RS-->>RH: room
+            RH->>RH: socketDataState = {playerId, roomCode}
+            par розсилка всім учасникам кімнати
+                RH-->>SPA: update-room(room)
+            and
+                RH-->>O: update-room(room)
+            end
+            SPA-->>P: лобі кімнати з новим списком гравців
+        end
+    end

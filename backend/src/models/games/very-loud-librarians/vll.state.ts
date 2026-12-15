@@ -1,4 +1,4 @@
-﻿import { VLL_TEAMS, VllTeams } from "../../../enums/vll-teams.enum";
+import { VLL_TEAMS, VllTeams } from "../../../enums/vll-teams.enum";
 import { VllCategoriesDeck } from "./vll.categories.deck";
 import { VllLettersDeck } from "./vll.letters.deck";
 
@@ -27,6 +27,9 @@ export class VllBoardState {
                 )[0];
             }
         }
+
+        // Колода літер закінчилась — лишаємо поточну літеру (раніше ставала undefined)
+        if (this.lettersDeck.length === 0) return;
 
         this.currentLetter = this.lettersDeck.splice(
             Math.floor(Math.random() * this.lettersDeck.length),

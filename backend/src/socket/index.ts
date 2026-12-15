@@ -1,8 +1,9 @@
-﻿import { Server as HttpServer } from "node:http";
+import { Server as HttpServer } from "node:http";
 
 import { Server as SocketIOServer } from "socket.io";
 
 import envData from "../env/env";
+import { socketEventsTotal } from "../metrics/metrics";
 import { playerService } from "../models/player/player.service";
 import { roomHandler } from "./handlers/room.handler";
 import { ticTacToeHandler } from "./handlers/tic-tac-toe.handler";
@@ -28,6 +29,10 @@ export const addSocket = (httpServer: HttpServer) => {
     });
 
     io.on("connection", (socket) => {
+        socket.onAny((event: string) => {
+            socketEventsTotal.inc({ event });
+        });
+
         roomHandler.joinRoomHandler(io, socket);
         roomHandler.leaveRoomHandler(io, socket);
         roomHandler.disconnectFromRoomHandler(io, socket);
@@ -42,4 +47,6 @@ export const addSocket = (httpServer: HttpServer) => {
         vllHandler.startRoundHandler(io, socket);
         vllHandler.scorePointHandler(io, socket);
     });
+
+    return io;
 };

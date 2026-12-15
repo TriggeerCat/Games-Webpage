@@ -1,11 +1,12 @@
-﻿import axios from "axios";
+import axios from "axios";
 
+import { API_BASE_URL } from "../constants/api.constants";
 import { IRoom } from "../types/room.type";
 import { apiRequest } from "./api-request.util";
 
 class RoomService {
     private readonly axiosInstance = axios.create({
-        baseURL: import.meta.env.VITE_BACKEND_URL,
+        baseURL: API_BASE_URL,
         withCredentials: true
     });
 

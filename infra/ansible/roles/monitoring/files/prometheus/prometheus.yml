@@ -1,0 +1,80 @@
+# Prometheus — pull-модель: опитування таргетів кожні 15 с
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: staging
+    project: games-webpage
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # ---------- Сам стек моніторингу
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]
+
+  # ---------- Хост (USE): node-exporter у мережі хоста
+  - job_name: node
+    static_configs:
+      - targets: ["host.docker.internal:9100"]
+        labels:
+          instance: games-staging-app-01
+
+  # ---------- Контейнери: cAdvisor (cgroups кожного контейнера)
+  - job_name: cadvisor
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # Відкидаємо важкі метрики, що не використовуються в дашбордах
+      - source_labels: [__name__]
+        regex: "container_(tasks_state|memory_failures_total|blkio_device_usage_total)"
+        action: drop
+
+  # ---------- Застосунок (RED): /metrics backend
+  - job_name: backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:12250"]
+        labels:
+          service: backend
+
+  # ---------- Зовнішня перевірка доступності (black-box), як бачить користувач
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://host.docker.internal/healthz # nginx + SPA
+          - http://host.docker.internal/api/readyz # nginx -> backend -> MongoDB
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115

@@ -1,0 +1,78 @@
+---
+# Розгортання версії app_deploy_tag. Викликається для нового релізу і для відкату.
+- name: Render docker-compose.yml for {{ app_deploy_tag }}
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ app_deploy_compose_dir }}/docker-compose.yml"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0640"
+
+- name: Render .env with secrets
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: "{{ app_deploy_config_dir }}/app.env"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+  diff: false
+  no_log: true
+
+- name: Copy MongoDB init script
+  ansible.builtin.copy:
+    src: 01-create-app-user.js
+    dest: "{{ app_root }}/mongo-init/01-create-app-user.js"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+
+- name: Pull and start containers
+  block:
+    - name: Log in to container registry
+      ansible.builtin.command:
+        cmd: docker login {{ app_deploy_registry }} -u {{ app_deploy_registry_user }} --password-stdin
+        stdin: "{{ app_deploy_registry_token }}"
+      when:
+        - app_deploy_registry_user | length > 0
+        - app_deploy_registry_token | length > 0
+      changed_when: false
+      no_log: true
+
+    - name: Docker compose up (pull missing images, wait for healthy)
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_deploy_compose_dir }}"
+        project_name: "{{ app_deploy_project_name }}"
+        env_files:
+          - "{{ app_deploy_config_dir }}/app.env"
+        state: present
+        pull: missing
+        remove_orphans: true
+        wait: true
+        wait_timeout: 180
+
+  always:
+    - name: Log out from container registry
+      ansible.builtin.command:
+        cmd: docker logout {{ app_deploy_registry }}
+      changed_when: false
+      failed_when: false
+
+- name: Post-deploy check — new version answers through nginx
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ app_deploy_frontend_port }}/api/healthz"
+    return_content: true
+    status_code: 200
+  register: app_deploy_health
+  until: >-
+    app_deploy_health.status == 200
+    and (app_deploy_health.json.version | default('')) == app_deploy_tag
+  retries: "{{ app_deploy_healthcheck_retries }}"
+  delay: "{{ app_deploy_healthcheck_delay }}"
+
+- name: Record deployed version
+  ansible.builtin.copy:
+    content: "{{ app_deploy_tag }}\n"
+    dest: "{{ app_deploy_config_dir }}/VERSION"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"

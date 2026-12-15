@@ -1,0 +1,15 @@
+---
+extends: default
+ignore: |
+  group_vars/app_servers/vault.yml
+  roles/monitoring/files/dashboards/
+rules:
+  line-length: { max: 140 }
+  truthy: { allowed-values: ["true", "false"] }
+  comments: { min-spaces-from-content: 1 }
+  braces: { max-spaces-inside: 1 }
+  brackets: { max-spaces-inside: 1 }
+  document-start: disable
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true

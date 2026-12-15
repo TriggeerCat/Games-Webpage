@@ -1,0 +1,5 @@
+---
+profile: production
+exclude_paths:
+  - inventory/hosts.yml
+  - group_vars/app_servers/vault.yml

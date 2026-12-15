@@ -1,0 +1,13 @@
+# Згенеровано Terraform (local_file.ansible_inventory). Не редагувати вручну.
+all:
+  children:
+    app_servers:
+      hosts:
+        ${hostname}:
+          ansible_host: ${ip}
+          ansible_user: ${admin_user}
+          ansible_port: ${ssh_port}
+      vars:
+        app_environment: ${environment}
+        security_ssh_port: ${ssh_port}
+        security_allowed_tcp_ports: ${jsonencode(allowed_tcp_ports)}

@@ -1,0 +1,23 @@
+---
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Пакети з репозиторію Ubuntu, що конфліктують з Docker CE
+docker_conflicting_packages:
+  - docker.io
+  - docker-doc
+  - docker-compose
+  - docker-compose-v2
+  - podman-docker
+  - containerd
+  - runc
+
+docker_users:
+  - "{{ deploy_user }}"
+
+docker_log_max_size: 10m
+docker_log_max_file: 3

@@ -1,0 +1,424 @@
+# =====================================================================
+# Games Webpage — CI pipeline (ЛР 3)
+#   PR у main  : lint -> test -> security -> build + scan + smoke (без push)
+#   push у main: те саме + push образів у GHCR з тегами <sha>, main
+#   tag v*.*.* : те саме + теги SemVer (1.2.3, 1.2)
+# Quality Gate: job "CI passed" — єдиний required status check для main.
+# =====================================================================
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+# Нова зміна в тій самій гілці/PR скасовує попередній запуск
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Мінімальні права за замовчуванням; jobs розширюють їх точково
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  REGISTRY: ghcr.io
+
+jobs:
+  # ---------------------------------------------------------------
+  # Stage 1. Linting & Formatting
+  # ---------------------------------------------------------------
+  lint:
+    name: Lint (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm # кеш ~/.npm між запусками
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+  hadolint:
+    name: Lint (Dockerfiles, compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [backend/Dockerfile, frontend/Dockerfile]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: hadolint ${{ matrix.dockerfile }}
+        uses: hadolint/hadolint-action@v3.3.0
+        with:
+          dockerfile: ${{ matrix.dockerfile }}
+          config: .hadolint.yaml
+          failure-threshold: warning
+
+      - name: Validate docker-compose.yml
+        run: cp .env.example .env && docker compose config --quiet
+
+  iac:
+    name: Lint (IaC — Terraform, Ansible)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # ---- Terraform
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra/terraform
+
+      - name: terraform init (без backend) і validate
+        run: |
+          terraform -chdir=infra/terraform init -backend=false -input=false
+          terraform -chdir=infra/terraform validate
+
+      # ---- Ansible
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Ansible tooling
+        run: pip install "ansible-core>=2.17,<2.20" ansible-lint yamllint
+
+      - name: Install collections
+        working-directory: infra/ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: yamllint, ansible-lint, syntax check
+        working-directory: infra/ansible
+        env:
+          ANSIBLE_INVENTORY: inventory/hosts.example.yml
+        run: |
+          yamllint .
+          ansible-lint
+          ansible-playbook --syntax-check playbooks/site.yml
+          ansible-playbook --syntax-check playbooks/deploy.yml
+
+      # ---- Конфігурація спостережуваності (ЛР 5)
+      - name: Validate Prometheus, Loki, Alloy configs and dashboards
+        working-directory: infra/ansible/roles/monitoring/files
+        run: |
+          img() { grep "^monitoring_$1_image:" ../defaults/main.yml | awk '{print $2}'; }
+          docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool \
+            "$(img prometheus)" check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool \
+            "$(img prometheus)" check rules /etc/prometheus/rules/alerts.yml /etc/prometheus/rules/recording.yml
+          docker run --rm -v "$PWD:/cfg:ro" "$(img loki)" -config.file=/cfg/loki.yml -verify-config
+          docker run --rm -v "$PWD:/cfg:ro" "$(img alloy)" fmt /cfg/config.alloy > /dev/null
+          for f in dashboards/*.json; do jq -e '.panels | length > 0' "$f" > /dev/null; done
+
+  # ---------------------------------------------------------------
+  # Stage 2. Automated Testing
+  # ---------------------------------------------------------------
+  test:
+    name: Test (${{ matrix.service }})
+    needs: [lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            command: npm run test:coverage # поріг покриття 80 % — Quality Gate
+          - service: frontend
+            command: npm test
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Run tests
+        run: ${{ matrix.command }}
+
+      - name: Upload coverage report
+        if: matrix.service == 'backend' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: backend/coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ---------------------------------------------------------------
+  # Stage 3. Security (DevSecOps): secrets, SCA, SAST
+  # ---------------------------------------------------------------
+  secrets:
+    name: Security (secret detection)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks перевіряє всю історію комітів
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sca:
+    name: Security (dependencies, Trivy fs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # УВАГА: використовується v0.36.0 — теги 0.0.1–0.34.2 були скомпрометовані
+      # (GHSA-69fq-xp46-6x23, березень 2026). Див. ADR-0006.
+      - name: Trivy — scan package-lock.json (SCA)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true # блокуємо лише те, що можна виправити оновленням
+          exit-code: "1"
+          format: table
+          trivyignores: .trivyignore
+
+  sast:
+    name: Security (SAST, CodeQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # публікація результатів у вкладку Security
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+
+  # ---------------------------------------------------------------
+  # Stage 4. Build -> Scan image -> Smoke test -> Push
+  # Образи збираються ОДИН раз; саме ці перевірені образи потрапляють у реєстр.
+  # ---------------------------------------------------------------
+  build:
+    name: Build, scan & publish images
+    needs: [lint, hadolint, test, secrets, sca, sast]
+    runs-on: ubuntu-latest
+    outputs:
+      short_sha: ${{ steps.names.outputs.short_sha }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # docker push у GHCR через GITHUB_TOKEN
+      security-events: write
+    env:
+      PUSH: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image names (lowercase owner)
+        id: names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "backend=${REGISTRY}/${owner}/games-webpage-backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=${REGISTRY}/${owner}/games-webpage-frontend" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # ---- теги: <short-sha> завжди; main на гілці main; SemVer на тегах v*
+      - name: Metadata (backend)
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.names.outputs.backend }}
+          tags: |
+            type=sha,format=short,prefix=
+            type=ref,event=branch,enable={{is_default_branch}}
+            type=ref,event=pr,prefix=pr-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: latest=false # навмисно без :latest (ADR-0006)
+
+      - name: Metadata (frontend)
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.names.outputs.frontend }}
+          tags: |
+            type=sha,format=short,prefix=
+            type=ref,event=branch,enable={{is_default_branch}}
+            type=ref,event=pr,prefix=pr-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: latest=false
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          target: runtime
+          load: true # у локальний Docker для сканування і smoke-тесту
+          push: false
+          tags: |
+            ${{ steps.meta-backend.outputs.tags }}
+            games-webpage/backend:ci
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          target: runtime
+          load: true
+          push: false
+          tags: |
+            ${{ steps.meta-frontend.outputs.tags }}
+            games-webpage/frontend:ci
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Image sizes
+        run: docker images "games-webpage/*"
+
+      # ---- Quality Gate: критичні вразливості в образах (OS-пакети + node_modules)
+      - name: Trivy — scan backend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: games-webpage/backend:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          trivyignores: .trivyignore
+
+      - name: Trivy — scan frontend image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: games-webpage/frontend:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          trivyignores: .trivyignore
+
+      # ---- Інтеграційний smoke-тест усього стеку з ЛР 2 на щойно зібраних образах
+      - name: Smoke test (docker compose)
+        env:
+          APP_VERSION: ci
+        run: |
+          cp .env.example .env
+          sed -i "s/^MONGO_ROOT_PASSWORD=.*/MONGO_ROOT_PASSWORD=$(openssl rand -hex 16)/" .env
+          sed -i "s/^MONGO_APP_PASSWORD=.*/MONGO_APP_PASSWORD=$(openssl rand -hex 16)/" .env
+          ./scripts/smoke-test.sh
+
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      # ---- Публікація: лише після успіху всіх попередніх кроків і лише для push
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push images
+        if: env.PUSH == 'true'
+        run: |
+          docker push --all-tags "${{ steps.names.outputs.backend }}"
+          docker push --all-tags "${{ steps.names.outputs.frontend }}"
+
+      - name: Summary
+        if: always()
+        env:
+          BACKEND_TAGS: ${{ steps.meta-backend.outputs.tags }}
+          FRONTEND_TAGS: ${{ steps.meta-frontend.outputs.tags }}
+        run: |
+          {
+            echo "### Docker images"
+            echo "| Service | Tags | Pushed |"
+            echo "|---|---|---|"
+            echo "| backend | $(echo "$BACKEND_TAGS" | tr '\n' ' ') | ${PUSH} |"
+            echo "| frontend | $(echo "$FRONTEND_TAGS" | tr '\n' ' ') | ${PUSH} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v --remove-orphans || true
+
+  # ---------------------------------------------------------------
+  # Quality Gate: єдиний required status check у Branch Protection
+  # ---------------------------------------------------------------
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, hadolint, iac, test, secrets, sca, sast, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check results of all jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null \
+            || { echo "::error::One or more required jobs failed or were skipped"; exit 1; }
+
+  # ---------------------------------------------------------------
+  # Stage 5. Deploy (CD) — лише після повного Quality Gate і лише для main
+  # ---------------------------------------------------------------
+  deploy:
+    name: Deploy (staging)
+    needs: [build, ci-passed]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      image_tag: ${{ needs.build.outputs.short_sha }}
+    secrets: inherit

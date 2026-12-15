@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+{{ app_name }} ({{ app_environment | default('staging') }}) — каталог розгортання
+
+compose/     docker-compose.yml і конфігурація nginx
+config/      .env з секретами (права 0600, лише {{ deploy_user }})
+mongo-init/  скрипти ініціалізації MongoDB
+backups/     резервні копії бази даних
+
+Підготовлено Ansible. Розгортання застосунку — ЛР 5 (CD).

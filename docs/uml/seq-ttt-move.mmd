@@ -1,0 +1,35 @@
+---
+title: Process View — UC-06 «Хід у хрестиках-ноликах» (діаграма послідовності UML)
+---
+sequenceDiagram
+    autonumber
+    actor P as :Гравець (X)
+    participant SPA as :SPA
+    participant H as :TicTacToeHandler
+    participant G as :TTTBoardState
+    participant O as :Суперник (O)
+
+    P->>SPA: клік по клітинці 4
+    SPA->>H: emit("ttt:place-sign", roomCode, position 4, sign X)
+    opt sign не X і не O
+        H-->>SPA: подію проігноровано
+    end
+    H->>H: getGame(roomCode)
+    H->>G: placeSign(4, X)
+    alt гра завершена / клітинка зайнята / не свій хід / позиція поза 0..8
+        G-->>H: стан без змін
+    else коректний хід
+        G->>G: board[4] = X, currentTurn = O
+        G->>G: checkWinner()
+        opt виграшна лінія
+            G->>G: currentTurn = null
+        end
+    end
+    H->>G: getState()
+    G-->>H: board, currentTurn
+    par
+        H-->>SPA: ttt:update-game(state)
+    and
+        H-->>O: ttt:update-game(state)
+    end
+    SPA-->>P: оновлена дошка, хід суперника або результат

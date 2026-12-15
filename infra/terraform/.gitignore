@@ -1,0 +1,8 @@
+# Стан містить чутливі дані — ніколи не комітити (ADR-0008)
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+crash.log
+terraform.tfvars
+# .terraform.lock.hcl КОМІТИТЬСЯ: фіксує версії і хеші провайдерів

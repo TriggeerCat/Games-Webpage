@@ -1,0 +1,22 @@
+---
+# Спільні змінні для серверів застосунку
+deploy_user: "{{ ansible_user }}"
+server_timezone: Europe/Kyiv
+
+app_name: games-webpage
+app_root: /opt/{{ app_name }}
+
+# Публічний ключ, з яким CD-пайплайн підключається по SSH (приватний — у GitHub Secrets).
+# Згенерувати: ssh-keygen -t ed25519 -f ci_deploy_key -C "github-actions-deploy" -N ""
+app_host_ci_ssh_public_key: ""
+
+# ---------------------------------------------------------------
+# Секрети: значення беруться з зашифрованого vault.yml (ADR-0009).
+# Створити: ansible-vault create group_vars/app_servers/vault.yml
+# (структура — у vault.example.yml)
+# ---------------------------------------------------------------
+app_deploy_mongo_root_password: "{{ vault_mongo_root_password }}"
+app_deploy_mongo_app_password: "{{ vault_mongo_app_password }}"
+monitoring_grafana_admin_password: "{{ vault_grafana_admin_password }}"
+monitoring_telegram_bot_token: "{{ vault_telegram_bot_token }}"
+monitoring_telegram_chat_id: "{{ vault_telegram_chat_id }}"

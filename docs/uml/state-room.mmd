@@ -1,0 +1,20 @@
+---
+title: Process View — життєвий цикл кімнати (діаграма станів UML)
+---
+stateDiagram-v2
+    direction LR
+    [*] --> Lobby : create(hostId, maxPlayers) / generateRoomCode()
+    state Lobby {
+        direction TB
+        [*] --> Waiting
+        Waiting --> Full : addPlayer [players = maxPlayers]
+        Full --> Waiting : deletePlayer / kick
+        Waiting --> Waiting : addPlayer [n < max] · transferHost
+    }
+    Lobby --> InGame : selectGame(game) [host, minPlayers ≤ n ≤ maxPlayers] / start-moving
+    InGame --> Lobby : changeGameStatus / select-game(null)
+    InGame --> InGame : ігрові події (ttt-, vll-)
+    Lobby --> HostReassigned : host leaves [n > 1]
+    HostReassigned --> Lobby : random new host / update-room
+    Lobby --> [*] : last player leaves / delete(code)
+    InGame --> [*] : last player leaves / delete(code)

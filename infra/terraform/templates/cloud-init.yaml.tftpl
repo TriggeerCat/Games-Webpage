@@ -1,0 +1,29 @@
+#cloud-config
+# Генерується Terraform. Мінімальний bootstrap: користувач, SSH-ключ,
+# файрвол "deny incoming" з першого завантаження. Решту налаштовує Ansible.
+hostname: ${hostname}
+fqdn: ${hostname}.local
+manage_etc_hosts: true
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+ssh_pwauth: false
+disable_root: true
+
+packages:
+  - qemu-guest-agent
+  - python3
+
+runcmd:
+  - [ufw, default, deny, incoming]
+  - [ufw, default, allow, outgoing]
+  - [ufw, limit, "${ssh_port}/tcp"]
+  - [ufw, --force, enable]
+  - [systemctl, enable, --now, qemu-guest-agent]
