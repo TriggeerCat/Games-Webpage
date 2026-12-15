@@ -1,0 +1,40 @@
+// UML Deployment Diagram — цільове production-середовище (Kubernetes, план за ЛР 1 / ADR-0003)
+digraph DeploymentProduction {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=12, nodesep=0.3, ranksep=0.8, compound=true, pad=0.3];
+  node  [fontname="DejaVu Sans", fontsize=10];
+  edge  [fontname="DejaVu Sans", fontsize=9, arrowhead=none];
+
+  browser [shape=box3d, label="«device»\nБраузер гравця"];
+  cdn [shape=box3d, label="«device»\nCloudflare\nDNS + CDN + WAF"];
+
+  subgraph cluster_cloud {
+    label="«device» Хмарний регіон eu-central (2 зони доступності)"; labeljust=l; style=filled; fillcolor="#fafafa";
+    lb [shape=box3d, label="«device»\nCloud Load Balancer"];
+    subgraph cluster_k8s {
+      label="«executionEnvironment» Managed Kubernetes"; labeljust=l; style=filled; fillcolor="#ffffff";
+      ing [shape=component, label="Ingress NGINX\nTLS (cert-manager),\nsticky sessions /socket.io"];
+      subgraph cluster_ns {
+        label="namespace games-prod"; labeljust=l; style=dashed;
+        web [shape=component, label="Deployment web\nnginx + SPA × 2"];
+        api [shape=component, label="Deployment api × 2..10\n(HPA: CPU, WS-з'єднання)\nзони A і B"];
+      }
+      subgraph cluster_mon {
+        label="namespace monitoring"; labeljust=l; style=dashed;
+        kps [shape=component, label="kube-prometheus-stack\n+ Loki"];
+      }
+    }
+  }
+  subgraph cluster_managed {
+    label="Керовані сервіси"; labeljust=l; style=filled; fillcolor="#f2f2f2";
+    atlas [shape=cylinder, label="MongoDB Atlas\nreplica set × 3"];
+    redis [shape=cylinder, label="Managed Redis\nprimary + replica\n(ADR-0003)"];
+  }
+  argo [shape=box3d, label="«device»\nGitHub Actions + GHCR\n(образ :<sha>, Helm/GitOps)"];
+
+  browser -> cdn [label="«HTTPS/WSS» 443"];
+  cdn -> lb [label="443", lhead=cluster_cloud];
+  lb -> ing; ing -> web [label="/"]; ing -> api [label="/api, /socket.io"];
+  api -> atlas [label="«TLS» 27017"]; api -> redis [label="«TLS» 6379\nSocket.IO adapter"];
+  kps -> api [label="scrape"];
+  argo -> ing [label="helm upgrade /\nArgo CD sync", lhead=cluster_k8s, style=dashed];
+}

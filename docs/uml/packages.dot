@@ -1,0 +1,56 @@
+// UML Package Diagram — Development / Logical View (Graphviz dot)
+digraph Packages {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=13, nodesep=0.35, ranksep=0.55, compound=true, pad=0.3, newrank=true];
+  node  [fontname="DejaVu Sans", fontsize=11, shape=tab, style=filled, fillcolor="#f5f5f5", height=0.5];
+  edge  [fontname="DejaVu Sans", fontsize=9, style=dashed, arrowhead=vee, color="#444444"];
+
+  subgraph cluster_fe {
+    label="«subsystem» frontend (React SPA)"; labeljust=l; style=rounded; color="#555555";
+    fe_routes     [label="routes\n(TanStack Router)"];
+    fe_pages      [label="pages"];
+    fe_components [label="components"];
+    fe_providers  [label="providers\n(Room, Game, TTT, VLL, Me)"];
+    fe_services   [label="services\n(axios REST)"];
+    fe_sockets    [label="sockets\n(socket.io-client)"];
+    fe_constants  [label="constants"];
+    fe_types      [label="types"];
+  }
+
+  subgraph cluster_be {
+    label="«subsystem» backend (Node.js)"; labeljust=l; style=rounded; color="#555555";
+    be_main   [label="main\n(Express app, HTTP server)"];
+    subgraph cluster_models {
+      label="models"; labeljust=l; style=dashed;
+      be_player [label="player\n(router, controller,\nservice, middleware, model)"];
+      be_room   [label="room\n(router, controller,\nservice, model, utils)"];
+      be_games  [label="games\n(tic-tac-toe, very-loud-librarians)"];
+      be_api    [label="api\n(ApiError, api.router)"];
+    }
+    be_socket  [label="socket\n(index, handlers, onSafe)"];
+    be_schemas [label="schemas\n(zod)"];
+    be_metrics [label="metrics\n(Prometheus)"];
+    be_env     [label="env\n(zod config)"];
+    be_db      [label="db\n(mongoose)"];
+    be_enums   [label="enums"];
+  }
+
+  ext_express [label="«library»\nexpress", fillcolor="#ffffff"];
+  ext_sio     [label="«library»\nsocket.io", fillcolor="#ffffff"];
+  ext_mongoose[label="«library»\nmongoose", fillcolor="#ffffff"];
+
+  fe_routes -> fe_pages; fe_routes -> fe_providers;
+  fe_pages -> fe_components; fe_components -> fe_providers;
+  fe_providers -> fe_services; fe_providers -> fe_sockets;
+  fe_services -> fe_types; fe_sockets -> fe_constants; fe_components -> fe_constants;
+
+  be_main -> be_api; be_main -> be_socket; be_main -> be_metrics; be_main -> be_db; be_main -> be_env;
+  be_api -> be_player; be_api -> be_room;
+  be_room -> be_player; be_room -> be_schemas; be_player -> be_schemas;
+  be_socket -> be_room; be_socket -> be_games; be_socket -> be_metrics;
+  be_games -> be_enums; be_room -> be_enums; be_db -> be_env;
+  be_main -> ext_express; be_socket -> ext_sio; be_db -> ext_mongoose; be_player -> ext_mongoose;
+
+  fe_services -> be_api [label="«HTTP» /api", style=dotted, constraint=false, ltail=cluster_fe];
+  fe_sockets  -> be_socket [label="«WebSocket» /socket.io", style=dotted, constraint=false];
+  { rank=same; ext_express; ext_sio; ext_mongoose; }
+}

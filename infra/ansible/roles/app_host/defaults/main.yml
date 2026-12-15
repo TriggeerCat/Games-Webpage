@@ -1,0 +1,16 @@
+---
+# Структура каталогів для розгортання docker compose (ЛР 5)
+app_host_directories:
+  - path: "{{ app_root }}"
+    mode: "0750"
+  - path: "{{ app_root }}/compose" # docker-compose.yml, nginx-шаблони
+    mode: "0750"
+  - path: "{{ app_root }}/config" # .env із секретами (0600)
+    mode: "0700"
+  - path: "{{ app_root }}/mongo-init" # скрипти ініціалізації БД
+    mode: "0750"
+  - path: "{{ app_root }}/backups" # дампи MongoDB
+    mode: "0700"
+
+# Публічний SSH-ключ CI/CD (порожньо = не додавати)
+app_host_ci_ssh_public_key: ""

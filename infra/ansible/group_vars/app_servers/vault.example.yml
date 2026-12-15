@@ -1,0 +1,9 @@
+# ПРИКЛАД структури vault.yml. Реальний файл:
+#   ansible-vault create group_vars/app_servers/vault.yml
+# і вставити ці ключі зі справжніми значеннями. Пароль vault — у GitHub Secret ANSIBLE_VAULT_PASSWORD.
+# Паролі MongoDB — без символів @ : / ? # (входять у MONGO_URI).
+vault_mongo_root_password: "change-me-root-32-chars-min"
+vault_mongo_app_password: "change-me-app-32-chars-min"
+vault_grafana_admin_password: "change-me-grafana"
+vault_telegram_bot_token: "123456789:AA...from-BotFather"
+vault_telegram_chat_id: "-1001234567890"

@@ -1,0 +1,62 @@
+---
+# ---------- Файрвол (принцип найменших привілеїв)
+- name: Install ufw and fail2ban
+  ansible.builtin.apt:
+    name: [ufw, fail2ban]
+    state: present
+
+- name: Deny all incoming traffic by default
+  community.general.ufw:
+    direction: incoming
+    default: deny
+
+- name: Allow all outgoing traffic by default
+  community.general.ufw:
+    direction: outgoing
+    default: allow
+
+- name: Allow SSH with rate limiting
+  community.general.ufw:
+    rule: limit
+    port: "{{ security_ssh_port | string }}"
+    proto: tcp
+    comment: ssh
+
+- name: Allow web traffic
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+    comment: web
+  loop: "{{ security_allowed_tcp_ports }}"
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled
+
+# ---------- SSH hardening
+- name: Harden SSH daemon
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload ssh
+
+# ---------- fail2ban
+- name: Configure fail2ban jail for sshd
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Ensure fail2ban is running
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: started
+    enabled: true

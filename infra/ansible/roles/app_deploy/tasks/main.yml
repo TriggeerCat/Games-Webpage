@@ -1,0 +1,56 @@
+---
+- name: Validate image tag
+  ansible.builtin.assert:
+    that:
+      - app_deploy_image_tag is regex('^([0-9a-f]{7,40}|\d+\.\d+\.\d+)$')
+      - app_deploy_mongo_root_password | length >= 12
+      - app_deploy_mongo_app_password | length >= 12
+    fail_msg: >-
+      Потрібні app_deploy_image_tag (короткий SHA або SemVer) і паролі MongoDB з vault
+      (мінімум 12 символів). Отримано тег '{{ app_deploy_image_tag }}'.
+    quiet: true
+
+- name: Read currently deployed version
+  ansible.builtin.slurp:
+    src: "{{ app_deploy_config_dir }}/VERSION"
+  register: app_deploy_current_version_file
+  failed_when: false
+
+- name: Remember previous version for rollback
+  ansible.builtin.set_fact:
+    app_deploy_previous_tag: >-
+      {{ (app_deploy_current_version_file.content | b64decode | trim)
+         if app_deploy_current_version_file.content is defined else '' }}
+
+- name: Ensure monitoring network exists
+  ansible.builtin.command:
+    cmd: >-
+      docker network create --driver bridge
+      --subnet {{ app_deploy_monitoring_subnet }} {{ app_deploy_monitoring_network }}
+  register: app_deploy_network
+  changed_when: app_deploy_network.rc == 0
+  failed_when: app_deploy_network.rc != 0 and 'already exists' not in app_deploy_network.stderr
+
+- name: Deploy new version (with automatic rollback)
+  block:
+    - name: Deploy {{ app_deploy_image_tag }}
+      ansible.builtin.include_tasks: deploy.yml
+      vars:
+        app_deploy_tag: "{{ app_deploy_image_tag }}"
+
+  rescue:
+    - name: Roll back to {{ app_deploy_previous_tag }}
+      ansible.builtin.include_tasks: deploy.yml
+      vars:
+        app_deploy_tag: "{{ app_deploy_previous_tag }}"
+      when:
+        - app_deploy_previous_tag | length > 0
+        - app_deploy_previous_tag != app_deploy_image_tag
+
+    - name: Report failed release
+      ansible.builtin.fail:
+        msg: >-
+          Реліз {{ app_deploy_image_tag }} не пройшов перевірку здоров'я.
+          {{ ('Виконано відкат до ' ~ app_deploy_previous_tag ~ '.')
+             if (app_deploy_previous_tag | length > 0 and app_deploy_previous_tag != app_deploy_image_tag)
+             else 'Попередньої версії немає — відкат неможливий.' }}

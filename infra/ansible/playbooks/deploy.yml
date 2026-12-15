@@ -1,0 +1,13 @@
+---
+# CD: розгортання застосунку з GHCR і стеку спостережуваності.
+# Запуск: ansible-playbook playbooks/deploy.yml -e app_deploy_image_tag=<sha|semver>
+- name: Deploy Games Webpage and observability stack
+  hosts: app_servers
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: app_deploy
+      tags: [app]
+    - role: monitoring
+      tags: [monitoring]

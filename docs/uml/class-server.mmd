@@ -1,0 +1,100 @@
+---
+title: Logical View — класи серверної частини за патерном BCE (Boundary–Control–Entity)
+---
+classDiagram
+    direction LR
+
+    namespace Boundary {
+        class PlayerController {
+            <<boundary>>
+            +findAll(req, res, next)
+            +findOneById(req, res, next)
+            +findMe(req, res, next)
+            +create(req, res, next)
+            +changeNickname(req, res, next)
+            +delete(req, res, next)
+        }
+        class RoomController {
+            <<boundary>>
+            +findAll(req, res, next)
+            +findOneByCode(req, res, next)
+            +create(req, res, next)
+            +transferHost(req, res, next)
+            +addPlayer(req, res, next)
+            +deletePlayer(req, res, next)
+        }
+        class RoomHandler {
+            <<boundary>>
+            +joinRoomHandler(io, socket)
+            +leaveRoomHandler(io, socket)
+            +kickAnotherFromRoomHandler(io, socket)
+            +transferHostHandler(io, socket)
+            +selectGameHandler(io, socket)
+            -removePlayerFromRoom(io, socket)
+        }
+        class TicTacToeHandler {
+            <<boundary>>
+            -Map~string, TTTBoardState~ games
+            +startTheGameHandler(io, socket)
+            +placeSignHandler(io, socket)
+        }
+        class VeryLoudLibrariansHandler {
+            <<boundary>>
+            -Map~string, VllBoardState~ games
+            +startRoundHandler(io, socket)
+            +scorePointHandler(io, socket)
+        }
+    }
+
+    namespace Control {
+        class PlayerService {
+            <<control>>
+            +findOneById(id) Player
+            +create(nickname) Player
+            +changeNickname(id, nickname) Player
+            +delete(id)
+        }
+        class RoomService {
+            <<control>>
+            +findOneByCode(code) Room
+            +create(hostId, maxPlayers) Room
+            +addPlayer(code, playerId) Room
+            +deletePlayer(code, playerId) Room
+            +transferHost(code, newHostId) Room
+            +selectGame(code, game) Room
+            +isPlayerHost(code, playerId) boolean
+        }
+        class PlayerMiddleware {
+            <<control>>
+            +requirePlayer(req, res, next)
+        }
+        class SchemaMiddleware {
+            <<control>>
+            +validate(schema, target) Handler
+        }
+    }
+
+    namespace Entity {
+        class PlayerModel {
+            <<entity>>
+        }
+        class RoomModel {
+            <<entity>>
+        }
+        class TTTBoardState {
+            <<entity>>
+        }
+        class VllBoardState {
+            <<entity>>
+        }
+    }
+
+    PlayerController ..> PlayerService
+    RoomController ..> RoomService
+    RoomController ..> PlayerService
+    RoomHandler ..> RoomService
+    PlayerMiddleware ..> PlayerService
+    PlayerService ..> PlayerModel
+    RoomService ..> RoomModel
+    TicTacToeHandler "1" *-- "0..*" TTTBoardState
+    VeryLoudLibrariansHandler "1" *-- "0..*" VllBoardState

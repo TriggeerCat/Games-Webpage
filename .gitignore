@@ -23,11 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
+# Секрети не комітимо; шаблони .env.example — комітимо
 .env
-mongo
-docker-compose.yml
-Dockerfile
-init-mongo.js
-nginx.conf
+!.env.example
 client
-tests
+coverage
+
+# Terraform / Ansible
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/terraform.tfvars
+infra/ansible/inventory/hosts.yml

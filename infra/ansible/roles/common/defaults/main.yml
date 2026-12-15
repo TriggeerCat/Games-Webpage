@@ -1,0 +1,12 @@
+---
+common_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - htop
+  - jq
+  - unattended-upgrades
+  - apt-listchanges
+  - python3-debian # потрібен модулю deb822_repository
+# Перезавантажувати ВМ, якщо оновлення ядра цього вимагає
+common_reboot_if_required: true

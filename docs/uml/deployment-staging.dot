@@ -1,0 +1,59 @@
+// UML Deployment Diagram — staging (libvirt/KVM), реалізовано в ЛР 4–5 (Graphviz dot)
+digraph DeploymentStaging {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=12, nodesep=0.25, ranksep=0.7, compound=true, pad=0.3, newrank=true];
+  node  [fontname="DejaVu Sans", fontsize=10];
+  edge  [fontname="DejaVu Sans", fontsize=9, arrowhead=none];
+
+  browser [shape=box3d, label="«device»\nПК / смартфон гравця\n\n«executionEnvironment»\nвеб-браузер"];
+
+  subgraph cluster_github {
+    label="«device» GitHub (хмара)"; labeljust=l; style=filled; fillcolor="#f2f2f2"; color="#666666";
+    gha  [shape=note, label="«artifact»\n.github/workflows/\nci.yml, deploy.yml"];
+    ghcr [shape=note, label="«artifact»\nghcr.io/triggeercat/\ngames-webpage-{frontend,backend}:<sha>"];
+  }
+  telegram [shape=box3d, label="«device»\nTelegram Bot API"];
+
+  subgraph cluster_host {
+    label="«device» Linux-гіпервізор (KVM + libvirt)"; labeljust=l; style=filled; fillcolor="#fafafa"; color="#333333"; penwidth=1.5;
+    subgraph cluster_runner {
+      label="«executionEnvironment» GitHub Actions self-hosted runner\n(користувач gh-runner, мітка games-staging)"; labeljust=l; style=filled; fillcolor="#ffffff";
+      ans [shape=note, label="«artifact»\ninfra/ansible/playbooks/deploy.yml\n(ролі app_deploy, monitoring)"];
+    }
+    tf [shape=note, label="«artifact»\ninfra/terraform/*.tf\nterraform.tfstate (локальний)"];
+
+    subgraph cluster_net {
+      label="«executionEnvironment» libvirt_network games-staging-net (NAT 10.10.10.0/24)"; labeljust=l; style=dashed;
+      subgraph cluster_vm {
+        label="«device» ВМ games-staging-app-01 — Ubuntu 24.04, 2 vCPU, 2 ГБ RAM, 20 ГБ\n«firewall» ufw: deny incoming; 22/tcp limit, 80/tcp, 443/tcp · fail2ban"; labeljust=l; style=filled; fillcolor="#ffffff"; penwidth=1.3;
+        subgraph cluster_docker {
+          label="«executionEnvironment» Docker Engine + Compose plugin"; labeljust=l; style=filled; fillcolor="#f7fbff";
+          subgraph cluster_app {
+            label="compose-проєкт games-webpage"; labeljust=l; style=dashed;
+            fe [shape=component, label="frontend\nnginx-unprivileged :8080→80"];
+            be [shape=component, label="backend\nnode:22-alpine :12250"];
+            db [shape=component, label="mongo:7.0"];
+            vol [shape=cylinder, label="«volume»\nmongo-data"];
+          }
+          subgraph cluster_mon {
+            label="compose-проєкт games-monitoring (мережа 172.30.0.0/24)"; labeljust=l; style=dashed;
+            prom [shape=component, label="Prometheus 3.13"];
+            am   [shape=component, label="Alertmanager"];
+            graf [shape=component, label="Grafana\n127.0.0.1:3000"];
+            lk   [shape=component, label="Loki + Alloy"];
+            exp  [shape=component, label="cAdvisor,\nBlackbox Exporter"];
+          }
+        }
+        ne [shape=component, label="node-exporter\n(мережа хоста :9100)"];
+      }
+    }
+  }
+
+  browser -> fe [label="«HTTP» :80", lhead=cluster_app];
+  ans -> fe [label="«SSH» :22\n(DEPLOY_SSH_KEY)", lhead=cluster_vm, style=bold];
+  ans -> gha [label="«HTTPS» long-poll\n(вихідне з'єднання)", ltail=cluster_runner];
+  fe -> ghcr [label="«HTTPS» docker pull", ltail=cluster_docker];
+  fe -> be [label="frontend-net"]; be -> db [label="backend-net\n(internal)"]; db -> vol;
+  prom -> be [label="scrape /metrics"]; prom -> ne [label="scrape :9100"]; prom -> am; graf -> prom; graf -> lk; prom -> exp;
+  am -> telegram [label="«HTTPS» алерти"];
+  tf -> fe [label="libvirt API\n(створення ВМ)", lhead=cluster_vm, style=dashed];
+}

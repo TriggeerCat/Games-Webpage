@@ -1,0 +1,34 @@
+---
+- name: Reload prometheus
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/-/reload
+    method: POST
+    status_code: [200, 204]
+  register: monitoring_prometheus_reload
+  retries: 5
+  delay: 3
+  until: monitoring_prometheus_reload is succeeded
+
+- name: Reload alertmanager
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9093/-/reload
+    method: POST
+    status_code: [200, 204]
+  register: monitoring_alertmanager_reload
+  retries: 5
+  delay: 3
+  until: monitoring_alertmanager_reload is succeeded
+
+- name: Restart grafana
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_root }}"
+    project_name: "{{ monitoring_project_name }}"
+    services: [grafana]
+    state: restarted
+
+- name: Restart changed monitoring services
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_root }}"
+    project_name: "{{ monitoring_project_name }}"
+    services: "{{ monitoring_static_configs.results | selectattr('changed') | map(attribute='item.service') | list }}"
+    state: restarted

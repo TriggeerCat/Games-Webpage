@@ -1,0 +1,29 @@
+# SLI (Service Level Indicators) для НФВ з ЛР 1
+groups:
+  - name: sli
+    interval: 30s
+    rules:
+      # Rate: запити за секунду
+      - record: sli:http_requests:rate5m
+        expr: sum(rate(http_requests_total{route!="unmatched"}[5m]))
+
+      # Errors: частка відповідей 5xx
+      - record: sli:http_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)
+
+      # Duration: p95 часу відповіді API (NFR-02: < 300 мс)
+      - record: sli:http_latency_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route!="unmatched"}[5m])))
+
+      # Availability: частка успішних зовнішніх перевірок (NFR-03: 99,5 %)
+      - record: sli:availability:ratio_1h
+        expr: avg(avg_over_time(probe_success{job="blackbox-http"}[1h]))
+
+      - record: sli:availability:ratio_30d
+        expr: avg(avg_over_time(probe_success{job="blackbox-http"}[30d]))
+
+      # Host CPU, %
+      - record: instance:node_cpu_utilisation:percent
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m])))

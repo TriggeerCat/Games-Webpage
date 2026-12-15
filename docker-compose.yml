@@ -1,0 +1,102 @@
+# Games Webpage — локальне середовище (C4 Container View -> Docker Compose)
+# Запуск:   cp .env.example .env  &&  docker compose up -d --build
+# Відкрити: http://localhost:8080
+
+name: games-webpage
+
+services:
+  # ---------- Web Server + SPA (єдина точка входу ззовні) ----------
+  frontend:
+    build:
+      context: ./frontend
+      target: runtime
+    image: games-webpage/frontend:${APP_VERSION:-local}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    environment:
+      BACKEND_UPSTREAM: backend:12250
+    networks:
+      - frontend-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 128M }
+
+  # ---------- API & Realtime Server ----------
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    image: games-webpage/backend:${APP_VERSION:-local}
+    restart: unless-stopped
+    init: true # tini як PID 1: пересилає сигнали, прибирає zombie-процеси
+    # Порт НЕ публікується: доступ лише через nginx у мережі frontend-net
+    expose:
+      - "12250"
+    environment:
+      NODE_ENV: production
+      SERVER_PORT: 12250
+      APP_VERSION: ${APP_VERSION:-local}
+      FRONTEND_URL: http://localhost:${FRONTEND_PORT:-8080}
+      PERSISTENT_ROOM_CODE: ${PERSISTENT_ROOM_CODE:-}
+      MONGO_URI: mongodb://${MONGO_APP_USER:?set in .env}:${MONGO_APP_PASSWORD:?set in .env}@mongo:27017/${MONGO_APP_DB:-games}?authSource=${MONGO_APP_DB:-games}
+    networks:
+      - frontend-net
+      - backend-net
+    depends_on:
+      mongo:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  # ---------- Database ----------
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    # Порт НЕ публікується і мережа internal — БД недоступна ззовні та з frontend
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_APP_DB:-games}
+      MONGO_APP_DB: ${MONGO_APP_DB:-games}
+      MONGO_APP_USER: ${MONGO_APP_USER:?set in .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set in .env}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./mongo/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1G }
+
+networks:
+  # Публічний сегмент: frontend (nginx) <-> backend
+  frontend-net:
+    driver: bridge
+  # Приватний сегмент: backend <-> mongo; internal = без виходу назовні
+  backend-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  mongo-data:
+  mongo-config:

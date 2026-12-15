@@ -1,0 +1,39 @@
+// UML Activity Diagram — раунд гри «Ну дуже гучні бібліотекарі» (Graphviz dot)
+digraph ActivityVll {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=13, nodesep=0.5, ranksep=0.45, pad=0.3, newrank=true];
+  node  [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#f5f5f5"];
+  edge  [fontname="DejaVu Sans", fontsize=10, arrowhead=vee];
+
+  subgraph cluster_host { label="Хост"; style=solid; color="#888888";
+    start [shape=circle, label="", width=0.25, style=filled, fillcolor=black, fixedsize=true];
+    a1 [label="Натиснути «Почати раунд»"];
+  }
+  subgraph cluster_server { label="Сервер (VeryLoudLibrariansHandler)"; style=solid; color="#888888";
+    a2 [label="startRound():\nround++, хід іншої команди"];
+    a3 [label="drawCard(true):\n5 категорій + літера"];
+    a4 [label="emit vll:update-game"];
+    fork1 [shape=box, label="", width=2.6, height=0.06, style=filled, fillcolor=black, fixedsize=true];
+    t1 [label="setTimeout 60 с", shape=hourglass, style=solid, width=0.5, height=0.5, fixedsize=false];
+    a5 [label="scorePoints(n)\nкоманді, що ходить"];
+    a6 [label="emit vll:update-game"];
+    d1 [shape=diamond, label="", width=0.35, height=0.35, fixedsize=true];
+    a7 [label="endRound():\n+2 бали, очистити картки"];
+    a8 [label="emit vll:update-game"];
+    d2 [shape=diamond, label="", width=0.35, height=0.35, fixedsize=true];
+    fin [shape=doublecircle, label="", width=0.22, style=filled, fillcolor=black, fixedsize=true];
+  }
+  subgraph cluster_team { label="Команда, що ходить"; style=solid; color="#888888";
+    b1 [label="Назвати слово з категорії\nна поточну літеру"];
+    b2 [label="Хост зараховує відповідь\n(vll:score-point)"];
+  }
+
+  start -> a1 -> a2 -> a3 -> a4 -> fork1;
+  fork1 -> t1;
+  fork1 -> b1;
+  b1 -> b2 -> a5 -> a6 -> d1;
+  d1 -> b1 [label="[час не вийшов]"];
+  t1 -> a7 [label="[минуло 60 с]"];
+  a7 -> a8 -> d2;
+  d2 -> a1 [label="[наступний раунд]", constraint=false];
+  d2 -> fin [label="[гру завершено]"];
+}

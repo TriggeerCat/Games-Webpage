@@ -1,0 +1,29 @@
+---
+# Тег образів у GHCR: короткий SHA коміту або SemVer. Обов'язковий (-e app_deploy_image_tag=...)
+app_deploy_image_tag: ""
+app_deploy_registry: ghcr.io
+app_deploy_image_prefix: "{{ app_deploy_registry }}/triggeercat/games-webpage"
+
+# Авторизація в GHCR (для приватних пакетів). Токен — короткоживучий GITHUB_TOKEN з пайплайна.
+app_deploy_registry_user: ""
+app_deploy_registry_token: "{{ lookup('ansible.builtin.env', 'GHCR_TOKEN') }}"
+
+app_deploy_project_name: games-webpage
+app_deploy_compose_dir: "{{ app_root }}/compose"
+app_deploy_config_dir: "{{ app_root }}/config"
+app_deploy_frontend_port: 80
+
+app_deploy_mongo_db: games
+app_deploy_mongo_app_user: games_app
+app_deploy_mongo_root_user: root
+app_deploy_mongo_root_password: ""
+app_deploy_mongo_app_password: ""
+app_deploy_persistent_room_code: ""
+
+# Пост-деплойна перевірка: 30 спроб × 3 с
+app_deploy_healthcheck_retries: 30
+app_deploy_healthcheck_delay: 3
+
+# Мережа, через яку Prometheus читає /metrics backend
+app_deploy_monitoring_network: games-monitoring
+app_deploy_monitoring_subnet: 172.30.0.0/24

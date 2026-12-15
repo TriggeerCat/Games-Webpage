@@ -1,0 +1,24 @@
+// UML Deployment Diagram — локальне середовище розробника (ЛР 2)
+digraph DeploymentDev {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=12, nodesep=0.3, ranksep=0.8, compound=true, pad=0.3];
+  node  [fontname="DejaVu Sans", fontsize=10];
+  edge  [fontname="DejaVu Sans", fontsize=9, arrowhead=none];
+  subgraph cluster_pc {
+    label="«device» Ноутбук розробника (Windows / macOS / Linux)"; labeljust=l; style=filled; fillcolor="#fafafa";
+    br [shape=box3d, label="«executionEnvironment»\nбраузер\nlocalhost:8080"];
+    subgraph cluster_docker {
+      label="«executionEnvironment» Docker Engine — docker compose up -d --build"; labeljust=l; style=filled; fillcolor="#ffffff";
+      subgraph cluster_fnet { label="frontend-net (bridge)"; labeljust=l; style=dashed;
+        fe [shape=component, label="frontend\nnginx-unprivileged\n:8080 (опубліковано)"];
+        be [shape=component, label="backend\nnode:22-alpine\n:12250 (expose)"];
+      }
+      subgraph cluster_bnet { label="backend-net (internal: true)"; labeljust=l; style=dashed;
+        db [shape=component, label="mongo:7.0\n:27017 (не опубліковано)"];
+        vol [shape=cylinder, label="«volume»\nmongo-data"];
+      }
+    }
+    env [shape=note, label="«artifact»\n.env (секрети,\nне в Git)"];
+  }
+  br -> fe [label="HTTP :8080"]; fe -> be [label="/api, /socket.io"]; be -> db [label="MONGO_URI"]; db -> vol;
+  env -> be [style=dashed, arrowhead=vee, label="«use»"];
+}

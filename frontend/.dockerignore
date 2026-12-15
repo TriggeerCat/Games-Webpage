@@ -1,0 +1,24 @@
+# Залежності та артефакти — створюються всередині образу
+node_modules
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+
+# Локальна конфігурація: VITE_BACKEND_URL з .env не має потрапити в образ
+.env
+.env.*
+*.local
+
+# VCS, IDE, логи
+.git
+.gitignore
+.idea
+.vscode
+*.log
+npm-debug.log*
+
+# Файли, не потрібні для збирання
+Dockerfile
+.dockerignore
+README.md

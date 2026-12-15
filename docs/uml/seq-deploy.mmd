@@ -1,0 +1,36 @@
+---
+title: Process View — UC-12 «Розгорнути реліз» з автоматичним відкатом (діаграма послідовності UML)
+---
+sequenceDiagram
+    autonumber
+    participant GH as :GitHub Actions (CI)
+    participant R as :Self-hosted runner
+    participant A as :Ansible (app_deploy)
+    participant VM as :Docker Compose на ВМ
+    participant REG as :GHCR
+    participant N as :nginx → backend
+
+    GH->>GH: CI passed (Lint, Test, Security, Build)
+    GH->>REG: docker push :a1b2c3d
+    GH->>R: job deploy(image_tag = a1b2c3d)
+    R->>A: ansible-playbook deploy.yml (SSH, Vault)
+    A->>VM: прочитати VERSION → previous = 9f8e7d6
+    A->>VM: шаблони docker-compose.yml, app.env
+    A->>REG: docker login (GITHUB_TOKEN)
+    A->>VM: docker compose up (pull: missing, wait: healthy)
+    VM->>REG: pull :a1b2c3d
+    A->>REG: docker logout
+    loop до 30 спроб × 3 с
+        A->>N: GET /api/healthz
+        N-->>A: 200 + version
+    end
+    alt version = a1b2c3d
+        A->>VM: VERSION ← a1b2c3d
+        A-->>R: ok
+        R->>N: smoke ззовні (/ та /api/readyz → 200, /api/metrics → 404)
+        R-->>GH: ✔ deploy success
+    else перевірка не пройшла (rescue)
+        A->>VM: docker compose up :9f8e7d6 (відкат)
+        A-->>R: fail «Реліз не пройшов перевірку, виконано відкат»
+        R-->>GH: ✘ deploy failed (сервіс на попередній версії)
+    end

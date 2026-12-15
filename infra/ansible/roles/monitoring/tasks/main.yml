@@ -1,0 +1,151 @@
+---
+- name: Validate monitoring secrets
+  ansible.builtin.assert:
+    that:
+      - monitoring_grafana_admin_password | length >= 8
+      - monitoring_telegram_bot_token | length > 0
+      - monitoring_telegram_chat_id | string | length > 0
+    fail_msg: Задайте vault_grafana_admin_password, vault_telegram_bot_token, vault_telegram_chat_id у vault.yml
+    quiet: true
+
+- name: Create monitoring directories
+  ansible.builtin.file:
+    path: "{{ monitoring_root }}/{{ item }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0755"
+  loop:
+    - ""
+    - prometheus
+    - prometheus/rules
+    - alertmanager
+    - blackbox
+    - loki
+    - alloy
+    - grafana
+    - grafana/provisioning
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+    - grafana/dashboards
+
+# Node Exporter працює в мережі хоста (метрики мережевих інтерфейсів ВМ).
+# Дозволяємо порт 9100 лише з мережі моніторингу Docker — ззовні він закритий.
+- name: Allow Prometheus to reach node-exporter
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ monitoring_subnet }}"
+    port: "9100"
+    proto: tcp
+    comment: node-exporter from monitoring net
+
+- name: Copy Prometheus configuration
+  ansible.builtin.copy:
+    src: prometheus/
+    dest: "{{ monitoring_root }}/prometheus/"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  notify: Reload prometheus
+
+- name: Copy blackbox, Loki and Alloy configuration
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_root }}/{{ item.dest }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  loop:
+    - { src: blackbox.yml, dest: blackbox/blackbox.yml, service: blackbox }
+    - { src: loki.yml, dest: loki/loki.yml, service: loki }
+    - { src: config.alloy, dest: alloy/config.alloy, service: alloy }
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart changed monitoring services
+  register: monitoring_static_configs
+
+- name: Render Alertmanager configuration
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_root }}/alertmanager/alertmanager.yml"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  notify: Reload alertmanager
+
+- name: Store Telegram bot token (readable only by alertmanager user 65534)
+  ansible.builtin.copy:
+    content: "{{ monitoring_telegram_bot_token }}"
+    dest: "{{ monitoring_root }}/alertmanager/telegram_bot_token"
+    owner: "65534"
+    group: "65534"
+    mode: "0400"
+  no_log: true
+  diff: false
+  notify: Reload alertmanager
+
+- name: Copy Grafana provisioning
+  ansible.builtin.copy:
+    src: grafana/provisioning/
+    dest: "{{ monitoring_root }}/grafana/provisioning/"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  notify: Restart grafana
+
+- name: Copy project dashboards
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: "{{ monitoring_root }}/grafana/dashboards/"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+
+- name: Download community dashboards from grafana.com
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/latest/download"
+    dest: "{{ monitoring_root }}/grafana/dashboards/{{ item.file }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+  loop: "{{ monitoring_community_dashboards }}"
+  loop_control:
+    label: "{{ item.id }} -> {{ item.file }}"
+
+- name: Point community dashboards to the provisioned Prometheus datasource
+  ansible.builtin.replace:
+    path: "{{ monitoring_root }}/grafana/dashboards/{{ item.file }}"
+    regexp: '\$\{DS_PROMETHEUS\}'
+    replace: prometheus
+  loop: "{{ monitoring_community_dashboards }}"
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Render Grafana environment (admin credentials)
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: "{{ monitoring_root }}/grafana/grafana.env"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  no_log: true
+  notify: Restart grafana
+
+- name: Render monitoring compose file
+  ansible.builtin.template:
+    src: docker-compose.monitoring.yml.j2
+    dest: "{{ monitoring_root }}/docker-compose.yml"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0644"
+
+- name: Start monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_root }}"
+    project_name: "{{ monitoring_project_name }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 180

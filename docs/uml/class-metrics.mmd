@@ -1,0 +1,52 @@
+---
+title: Logical View — пакет metrics (спостережуваність, ЛР 5)
+---
+classDiagram
+    direction LR
+    class Metric {
+        <<interface>>
+        +string name
+        +render() string
+    }
+    class BaseMetric {
+        <<abstract>>
+        #string help
+        #string type
+        #header() string
+    }
+    class Counter {
+        -Map~string, number~ values
+        +inc(labels, by) void
+        +get(labels) number
+    }
+    class Gauge {
+        -Map~string, number~ values
+        -collect() number
+        +set(value, labels) void
+    }
+    class Histogram {
+        -number[] buckets
+        -Map~string, HistogramState~ series
+        +observe(value, labels) void
+    }
+    class Registry {
+        -Map~string, Metric~ metrics
+        +register(metric) Metric
+        +render() string
+    }
+    class httpMetricsMiddleware {
+        <<function>>
+        +(req, res, next) void
+    }
+    class routeLabel {
+        <<function>>
+        +(req) string
+    }
+    Metric <|.. BaseMetric
+    BaseMetric <|-- Counter
+    BaseMetric <|-- Gauge
+    BaseMetric <|-- Histogram
+    Registry "1" o-- "*" Metric
+    httpMetricsMiddleware ..> Counter : http_requests_total
+    httpMetricsMiddleware ..> Histogram : http_request_duration_seconds
+    httpMetricsMiddleware ..> routeLabel

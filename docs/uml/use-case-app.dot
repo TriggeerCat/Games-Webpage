@@ -1,0 +1,42 @@
+// UML Use Case Diagram: Games Webpage — функціональні прецеденти
+// Згенеровано _uc.py; рендер: neato -n2 -Tpng use-case-app.dot
+digraph "use-case-app" {
+  graph [splines=line, outputorder=nodesfirst, pad=0.2, bb="0,0,748.8000000000001,907.1999999999999"];
+  node [fontname="DejaVu Sans", fontsize=12];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowhead=none];
+  boundary [shape=box, label="Games Webpage", labelloc=t, labeljust=l, fontsize=13, penwidth=1.4, width=7.6, height=11.6, fixedsize=true, pos="461,475!"];
+  guest [label="Гість", shape=none, image="actor.png", labelloc=b, imagepos=tc, width=1.3, height=1.45, fixedsize=true, pos="65,792!"];
+  player [label="Гравець", shape=none, image="actor.png", labelloc=b, imagepos=tc, width=1.3, height=1.45, fixedsize=true, pos="65,504!"];
+  host [label="Хост кімнати", shape=none, image="actor.png", labelloc=b, imagepos=tc, width=1.3, height=1.45, fixedsize=true, pos="65,187!"];
+  uc1 [label="UC-01 Створити\nпрофіль гравця", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,835!"];
+  uc2 [label="UC-02 Змінити нікнейм", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,756!"];
+  uc3 [label="UC-03 Створити кімнату", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,677!"];
+  uc4 [label="UC-04 Приєднатися\nдо кімнати за кодом", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,598!"];
+  uc5 [label="UC-05 Покинути кімнату", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,518!"];
+  uc6 [label="UC-06 Грати в\nхрестики-нулики", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,439!"];
+  uc7 [label="UC-07 Грати в «Ну дуже\nгучні бібліотекарі»", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,360!"];
+  uc8 [label="UC-08 Обрати\nі запустити гру", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,259!"];
+  uc9 [label="UC-09 Вигнати гравця", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,180!"];
+  uc10 [label="UC-10 Передати\nправа хоста", shape=ellipse, width=2.7, height=0.62, fixedsize=true, pos="317,101!"];
+  gen [label="Згенерувати\nкод кімнати", shape=ellipse, width=2.6, height=0.62, fixedsize=true, pos="605,720!"];
+  auth [label="Ідентифікувати\nгравця (cookie)", shape=ellipse, width=2.6, height=0.62, fixedsize=true, pos="605,612!"];
+  auto [label="Автоматично передати\nправа хоста", shape=ellipse, width=2.6, height=0.62, fixedsize=true, pos="605,475!"];
+  cnt [label="Перевірити кількість\nгравців для гри", shape=ellipse, width=2.6, height=0.62, fixedsize=true, pos="605,259!"];
+  guest -> uc1;
+  player -> uc2;
+  player -> uc3;
+  player -> uc4;
+  player -> uc5;
+  player -> uc6;
+  player -> uc7;
+  host -> uc8;
+  host -> uc9;
+  host -> uc10;
+  player -> guest [arrowhead=onormal, arrowsize=1.3];
+  host -> player [arrowhead=onormal, arrowsize=1.3];
+  uc3 -> gen [style=dashed, arrowhead=vee, label="«include»"];
+  uc3 -> auth [style=dashed, arrowhead=vee, label="«include»"];
+  uc4 -> auth [style=dashed, arrowhead=vee, label="«include»"];
+  uc8 -> cnt [style=dashed, arrowhead=vee, label="«include»"];
+  auto -> uc5 [style=dashed, arrowhead=vee, label="«extend»\n[виходить хост]"];
+}

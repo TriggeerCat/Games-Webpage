@@ -1,0 +1,7 @@
+# Конфігурація hadolint (лінтер Dockerfile), використовується в CI
+failure-threshold: warning
+# Дозволені реєстри базових образів (docker.io — офіційні образи і nginxinc)
+trustedRegistries:
+  - docker.io
+# Свідомі винятки (порожньо). Кожен виняток — з обґрунтуванням у PR.
+ignored: []

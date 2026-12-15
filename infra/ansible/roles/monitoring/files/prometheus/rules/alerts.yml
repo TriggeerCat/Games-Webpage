@@ -1,0 +1,91 @@
+# Правила сповіщень. Принцип: алерт лише тоді, коли під загрозою SLO
+# і потрібне втручання людини (без Alert Fatigue).
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="blackbox-http"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервіс недоступний для користувачів"
+          description: "Зовнішня перевірка {{ $labels.instance }} не проходить понад 1 хв (NFR-03, NFR-06)."
+
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend не відповідає на scrape"
+          description: "Prometheus не може отримати /metrics з {{ $labels.instance }} понад 1 хв."
+
+      - alert: AppContainerMissing
+        expr: (count(container_last_seen{name=~"games-webpage-.+"}) or vector(0)) < 3
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Не всі контейнери застосунку запущені"
+          description: "Працює {{ $value }} з 3 контейнерів (frontend, backend, mongo)."
+
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{name=~"games-webpage-.+"}[10m]) >= 2
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Контейнер {{ $labels.name }} перезапускається"
+          description: "Кілька перезапусків за 10 хв — можливий crash loop."
+
+  - name: slo
+    rules:
+      - alert: HighErrorRate
+        expr: sli:http_errors:ratio_rate5m > 0.05 and sli:http_requests:rate5m > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Частка помилок 5xx понад 5 %"
+          description: "Поточна частка 5xx: {{ $value | humanizePercentage }}."
+
+      - alert: HighLatencyP95
+        expr: sli:http_latency_seconds:p95_5m > 0.3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 часу відповіді API понад 300 мс (NFR-02)"
+          description: "p95 = {{ $value | humanizeDuration }}."
+
+  - name: host
+    rules:
+      - alert: HostHighCpu
+        expr: instance:node_cpu_utilisation:percent > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU сервера понад 85 % протягом 2 хв"
+          description: "Завантаження CPU {{ $labels.instance }}: {{ $value | printf \"%.0f\" }} %."
+
+      - alert: HostLowDiskSpace
+        expr: |
+          100 * node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"} < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Вільного місця на диску менше 15 %"
+          description: "Залишилось {{ $value | printf \"%.1f\" }} % на {{ $labels.instance }}."
+
+      - alert: HostHighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Використання RAM понад 90 %"
+          description: "Використано {{ $value | printf \"%.0f\" }} % пам'яті."

@@ -1,0 +1,95 @@
+# {{ ansible_managed }}
+# Staging: ті самі сервіси, що й docker-compose.yml у корені репозиторію (ЛР 2),
+# але з готовими образами з GHCR замість build (Build Once, Deploy Anywhere).
+name: {{ app_deploy_project_name }}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  frontend:
+    image: {{ app_deploy_image_prefix }}-frontend:{{ app_deploy_tag }}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:8080"
+    environment:
+      BACKEND_UPSTREAM: backend:12250
+    networks: [frontend-net]
+    depends_on:
+      backend:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 128M }
+
+  backend:
+    image: {{ app_deploy_image_prefix }}-backend:{{ app_deploy_tag }}
+    restart: unless-stopped
+    init: true
+    expose: ["12250"]
+    environment:
+      NODE_ENV: production
+      SERVER_PORT: 12250
+      APP_VERSION: ${APP_VERSION:?}
+      FRONTEND_URL: http://localhost
+      PERSISTENT_ROOM_CODE: ${PERSISTENT_ROOM_CODE:-}
+      MONGO_URI: mongodb://${MONGO_APP_USER:?}:${MONGO_APP_PASSWORD:?}@mongo:27017/${MONGO_APP_DB:?}?authSource=${MONGO_APP_DB:?}
+    networks: [frontend-net, backend-net, monitoring]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
+      MONGO_INITDB_DATABASE: ${MONGO_APP_DB:?}
+      MONGO_APP_DB: ${MONGO_APP_DB:?}
+      MONGO_APP_USER: ${MONGO_APP_USER:?}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - {{ app_root }}/mongo-init:/docker-entrypoint-initdb.d:ro
+    networks: [backend-net]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1G }
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+    internal: true
+  monitoring:
+    name: {{ app_deploy_monitoring_network }}
+    external: true
+
+volumes:
+  mongo-data:
+  mongo-config:
